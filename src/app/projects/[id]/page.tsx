@@ -79,6 +79,25 @@ export default async function ProjectPage({ params }: { params: Promise<{ id: st
         </p>
       </Card>
 
+      <Card
+        title="Claims"
+        actions={
+          <Link href={`/projects/${projectId}/claims`} className={buttonSecondary}>
+            View claims
+          </Link>
+        }
+      >
+        <p className="text-sm text-gray-600">
+          {project.claimsStatus === "done"
+            ? project.claimsNote
+            : project.claimsStatus === "running"
+              ? "Extracting…"
+              : project.claimsStatus === "error"
+                ? `Extraction failed: ${project.claimsError}`
+                : "Not extracted yet."}
+        </p>
+      </Card>
+
       <Card title="Run history">
         {batches.length === 0 ? (
           <p className="text-sm text-gray-500">No runs yet.</p>

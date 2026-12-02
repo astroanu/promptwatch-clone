@@ -1,5 +1,6 @@
 import { sql } from "drizzle-orm";
 import { index, integer, real, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
+import type { ClaimCategory } from "@/lib/claims/schemas";
 
 const createdAt = () =>
   integer("created_at", { mode: "timestamp_ms" })
@@ -16,10 +17,16 @@ export const projects = sqliteTable("projects", {
   corpusStatus: text("corpus_status").$type<CorpusStatus>().notNull().default("idle"),
   corpusError: text("corpus_error"),
   corpusUpdatedAt: integer("corpus_updated_at", { mode: "timestamp_ms" }),
+  // Claim extraction state (M3).
+  claimsStatus: text("claims_status").$type<JobStatus>().notNull().default("idle"),
+  claimsError: text("claims_error"),
+  claimsNote: text("claims_note"),
+  claimsUpdatedAt: integer("claims_updated_at", { mode: "timestamp_ms" }),
   createdAt: createdAt(),
 });
 
 export type CorpusStatus = "idle" | "discovering" | "fetching" | "done" | "error";
+export type JobStatus = "idle" | "running" | "done" | "error";
 
 export const prompts = sqliteTable(
   "prompts",
@@ -127,8 +134,69 @@ export const sentences = sqliteTable(
   (t) => [index("sentences_page_idx").on(t.pageId)],
 );
 
+// Groups of claims that state the same fact with the same value (M3).
+export const claimGroups = sqliteTable(
+  "claim_groups",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    projectId: integer("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    canonical: text("canonical").notNull(),
+    category: text("category").$type<ClaimCategory>().notNull(),
+    // Question the claim answers. Groups sharing it with opposite polarity contradict each other.
+    topicKey: text("topic_key").notNull(),
+    polarity: text("polarity").$type<"affirms" | "denies">().notNull(),
+    // Number of answers making this claim.
+    mentionCount: integer("mention_count").notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [index("claim_groups_project_idx").on(t.projectId)],
+);
+
+// One atomic claim extracted from one answer.
+export const claims = sqliteTable(
+  "claims",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    projectId: integer("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    runId: integer("run_id")
+      .notNull()
+      .references(() => runs.id, { onDelete: "cascade" }),
+    groupId: integer("group_id").references(() => claimGroups.id, { onDelete: "set null" }),
+    text: text("text").notNull(),
+    category: text("category").$type<ClaimCategory>().notNull(),
+    // Exact part of the answer that states the claim (checked to exist in the answer).
+    answerSpan: text("answer_span").notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [index("claims_project_idx").on(t.projectId), index("claims_group_idx").on(t.groupId)],
+);
+
+// Every extraction/judging LLM call, for cost per check.
+export const llmCalls = sqliteTable(
+  "llm_calls",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    projectId: integer("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    purpose: text("purpose").notNull(),
+    model: text("model").notNull(),
+    inputTokens: integer("input_tokens").notNull(),
+    outputTokens: integer("output_tokens").notNull(),
+    costUsd: real("cost_usd"),
+    createdAt: createdAt(),
+  },
+  (t) => [index("llm_calls_project_idx").on(t.projectId)],
+);
+
 export type Project = typeof projects.$inferSelect;
 export type Prompt = typeof prompts.$inferSelect;
 export type Run = typeof runs.$inferSelect;
 export type Page = typeof pages.$inferSelect;
 export type SentenceRow = typeof sentences.$inferSelect;
+export type Claim = typeof claims.$inferSelect;
+export type ClaimGroup = typeof claimGroups.$inferSelect;

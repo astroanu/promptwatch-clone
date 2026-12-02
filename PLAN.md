@@ -48,10 +48,11 @@ Each milestone ends with a review stop. Code is committed only after the user ve
 - [x] Pages list and page detail (numbered sentences); rebuild and retry failed
 
 ### M3 Claims (req 7-8)
-- [ ] Extract atomic claims per answer that mentions the brand (Zod schema, few-shot)
-- [ ] Verify each claim's source span is a substring of the answer
-- [ ] Group claims per category via LLM clustering: canonical text, topic key, polarity
-- [ ] Mention counts per group; claims table UI
+- [x] Extract atomic claims per answer (latest brand-mentioning answer per prompt x provider), Zod schema, few-shot
+- [x] Drop claims whose answer span is not found in the answer
+- [x] Group all claims in one LLM call: canonical text, topic key, polarity; code guarantees each claim in exactly one group
+- [x] Mention counts per group; disagreement and opposite-claim flags; claims page
+- [x] `llm_calls` table logs tokens and cost for every extraction/judging call
 
 ### M4 Fact check (req 9-13)
 - [ ] Retrieval: keyword/BM25 top sentences per claim across pages

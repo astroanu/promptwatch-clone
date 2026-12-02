@@ -2,7 +2,7 @@ import "server-only";
 import fs from "node:fs";
 import path from "node:path";
 import Database from "better-sqlite3";
-import { inArray } from "drizzle-orm";
+import { eq, inArray } from "drizzle-orm";
 import { drizzle, type BetterSQLite3Database } from "drizzle-orm/better-sqlite3";
 import { migrate } from "drizzle-orm/better-sqlite3/migrator";
 import * as schema from "./schema";
@@ -33,6 +33,10 @@ function createDb(): DB {
   db.update(schema.projects)
     .set({ corpusStatus: "error", corpusError: "Interrupted (server restarted)" })
     .where(inArray(schema.projects.corpusStatus, ["discovering", "fetching"]))
+    .run();
+  db.update(schema.projects)
+    .set({ claimsStatus: "error", claimsError: "Interrupted (server restarted)" })
+    .where(eq(schema.projects.claimsStatus, "running"))
     .run();
   db.update(schema.pages)
     .set({ status: "error", error: "Interrupted (server restarted)" })

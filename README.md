@@ -45,6 +45,7 @@ Set these in `.env.local`. `.env.example` lists them all.
 | `PERPLEXITY_API_KEY` | yes | | Answers prompts (with web search, returns sources) |
 | `ANTHROPIC_ANSWER_MODEL` | no | `claude-opus-5-5` | Claude model that answers prompts |
 | `PERPLEXITY_MODEL` | no | `perplexity/sonar` | Perplexity model that answers prompts |
+| `CHECK_MODEL` | no | `claude-opus-5-5` | Model for claim extraction, grouping and judging |
 | `ANTHROPIC_CONCURRENCY` | no | `4` | Max parallel Anthropic requests |
 | `PERPLEXITY_CONCURRENCY` | no | `2` | Max parallel Perplexity requests |
 | `DATABASE_PATH` | no | `./data/app.db` | SQLite file location |
@@ -77,6 +78,12 @@ If a key is missing, the app still runs. Runs for that provider fail with a clea
    - Each page is converted to plain text, one block (heading, paragraph, list item, table row, button) per line, then split into sentences. Each sentence stores its exact start and end offset in the page text, so a quote can always be checked against the page.
 
    Build the corpus after running prompts, so cited pages are included. Rebuilding replaces all pages.
+7. **Claims.** "Extract claims" reads the latest successful answer per prompt and provider that mentions the brand (so re-running prompts doesn't inflate counts).
+   - **Extraction:** one LLM call per answer returns atomic, standalone claims with the brand as subject (`"Fathom's plans start at $15/month."`), a category, and the exact span of the answer that states it. Opinions, hedges and claims too vague to contradict are skipped. A claim whose span can't be found in the answer (ignoring markdown, quote style, case and whitespace) is dropped as invented.
+   - **Grouping:** one LLM call over all claims groups those that state the same fact with the same value. Each group gets a canonical wording, a `topicKey` (the question it answers, e.g. `trial_length`) and a polarity (`affirms` / `denies`). Code then makes sure every claim is in exactly one group.
+   - **Counts:** a group's count is the number of answers that made the claim.
+   - **Disagreements:** groups that share a topic key disagree (e.g. "7-day trial" vs "30-day trial"). If their polarities differ, it is flagged as an opposite claim ("requires a card" vs "does not require a card").
+   - All structured LLM output is validated against Zod schemas. Every call's tokens and cost are logged in `llm_calls`.
 
 Each run stores the prompt text sent, model, timestamps, answer, cited URLs, tokens and cost.
 
@@ -85,6 +92,7 @@ Each run stores the prompt text sent, model, timestamps, answer, cited URLs, tok
 - **Brand name ambiguity.** "Fathom" is also an AI notetaker (fathom.video, fathom.ai) and other companies. Mention detection matches the name, not the product. Perplexity sources included those other companies' pages.
 - **Paused Anthropic searches.** If Claude's server-side search loop pauses (`pause_turn`), the AI SDK treats it as finished and does not resume, so the answer could be cut short. Rare with 3 searches max.
 - **API answers are a stand-in** for what the ChatGPT, Claude or Perplexity apps show. Apps add their own system prompts, memory and location.
+- **Grouping is a model judgment.** Near-duplicates occasionally stay in separate groups, and related contradictions can land under different topic keys, so the disagreement flag can miss them. Each group is still fact-checked on its own.
 - **Some sites block crawlers.** Review sites like G2 and Software Advice return HTTP 403. Those pages are listed as failed and not used as evidence.
 - **No JavaScript rendering.** Pages that render content client-side yield little or no text and are flagged. Fathom's marketing pages render server-side.
 - **robots.txt is only read for sitemap locations.** Crawl rules are not enforced; the crawler fetches at most about 45 pages per build.

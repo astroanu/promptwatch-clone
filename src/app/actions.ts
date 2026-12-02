@@ -6,6 +6,7 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 import { getDb } from "@/db";
 import { projects, prompts } from "@/db/schema";
+import { startClaimExtraction } from "@/server/claims";
 import { retryFailedPages, startCorpusBuild } from "@/server/corpus";
 import { retryFailed, startBatch } from "@/server/runner";
 
@@ -77,4 +78,9 @@ export async function buildCorpus(projectId: number) {
 export async function retryPages(projectId: number) {
   retryFailedPages(projectId);
   revalidatePath(`/projects/${projectId}/pages`);
+}
+
+export async function extractClaims(projectId: number) {
+  startClaimExtraction(projectId);
+  redirect(`/projects/${projectId}/claims`);
 }
