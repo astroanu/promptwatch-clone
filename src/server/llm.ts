@@ -1,6 +1,7 @@
 import "server-only";
 import { anthropic, type AnthropicLanguageModelOptions } from "@ai-sdk/anthropic";
 import { generateText, Output } from "ai";
+import { and, eq, gte, inArray, sum } from "drizzle-orm";
 import type { z } from "zod";
 import { getDb } from "@/db";
 import { llmCalls } from "@/db/schema";
@@ -16,6 +17,7 @@ export const CHECK_MODEL = process.env.CHECK_MODEL || "claude-opus-5-5";
 export async function structuredCall<T>(opts: {
   projectId: number;
   purpose: string;
+  groupId?: number;
   system: string;
   prompt: string;
   schema: z.ZodType<T>;
@@ -42,6 +44,7 @@ export async function structuredCall<T>(opts: {
     .values({
       projectId: opts.projectId,
       purpose: opts.purpose,
+      groupId: opts.groupId,
       model,
       inputTokens,
       outputTokens,
@@ -50,4 +53,16 @@ export async function structuredCall<T>(opts: {
     .run();
 
   return result.output;
+}
+
+/** Total logged LLM cost for a project's calls with these purposes since a time. */
+export function llmCostSince(projectId: number, purposes: string[], since: Date): number {
+  // created_at has whole-second precision; round down so calls in the first second count.
+  since = new Date(Math.floor(since.getTime() / 1000) * 1000);
+  const row = getDb()
+    .select({ total: sum(llmCalls.costUsd) })
+    .from(llmCalls)
+    .where(and(eq(llmCalls.projectId, projectId), inArray(llmCalls.purpose, purposes), gte(llmCalls.createdAt, since)))
+    .get();
+  return Number(row?.total ?? 0);
 }

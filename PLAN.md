@@ -63,8 +63,11 @@ Each milestone ends with a review stop. Code is committed only after the user ve
 - [x] Accuracy score (confirmed mentions / checked mentions); claim detail view with quotes per source
 
 ### M5 Cost and polish
-- [ ] Log every LLM call (tokens, cost) and show cost per check
-- [ ] UI polish, empty and error states
+- [x] Every LLM call logged (tokens, cost, claim group); last job cost stored per project
+- [x] Cost per check in the UI: project spend by step, per job, per claim, per batch and answer
+- [x] Project page as a pipeline: KPIs (visibility, accuracy, claims, spend) and four steps with status and actions
+- [x] Stale results: corpus rebuild clears check results; re-extract resets check; hint when newer answers exist
+- [x] Failed jobs keep previous results and notes
 
 ### M6 Submission
 - [ ] Full run on Fathom, screenshots or recording
@@ -75,7 +78,7 @@ Each milestone ends with a review stop. Code is committed only after the user ve
 - [x] Opposite claim detection (topic key + polarity, from M3)
 - [x] Leans confirmed / leans conflicting
 - [ ] Scheduled runs and check history
-- [ ] Cost per check in the UI (M5)
+- [x] Cost per check in the UI (M5)
 
 ## Out of scope
 Auth, multi-user, Postgres, job queue, headless browser rendering, embeddings, streaming.

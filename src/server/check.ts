@@ -15,7 +15,7 @@ import {
 } from "@/lib/check/verdicts";
 import { forEachLimited } from "@/lib/concurrency";
 import { hostnameOf } from "@/lib/mentions";
-import { structuredCall } from "./llm";
+import { llmCostSince, structuredCall } from "./llm";
 
 const JUDGE_CONCURRENCY = 4;
 
@@ -25,7 +25,7 @@ export function startFactCheck(projectId: number): void {
   const project = db.select().from(projects).where(eq(projects.id, projectId)).get();
   if (!project) throw new Error("Project not found");
   if (project.checkStatus === "running") throw new Error("A fact check is already running");
-  setStatus(projectId, { checkStatus: "running", checkError: null, checkNote: null });
+  setStatus(projectId, { checkStatus: "running", checkError: null });
   void runCheck(project).catch((err) =>
     setStatus(projectId, { checkStatus: "error", checkError: err instanceof Error ? err.message : String(err) }),
   );
@@ -71,6 +71,7 @@ function loadCorpus(project: Project): Corpus {
 }
 
 async function runCheck(project: Project): Promise<void> {
+  const startedAt = new Date();
   const db = getDb();
   const groups = db.select().from(claimGroups).where(eq(claimGroups.projectId, project.id)).all();
   if (groups.length === 0) throw new Error("No claims yet. Extract claims first.");
@@ -111,6 +112,7 @@ async function runCheck(project: Project): Promise<void> {
   setStatus(project.id, {
     checkStatus: "done",
     checkUpdatedAt: new Date(),
+    checkCostUsd: llmCostSince(project.id, ["judge_claim"], startedAt),
     checkNote:
       `${groups.length - failed} of ${groups.length} claim groups checked` +
       (failed ? `; ${failed} failed (re-run to retry)` : "") +
@@ -129,6 +131,7 @@ async function checkGroup(project: Project, group: ClaimGroup, variants: string[
     const judged = await structuredCall({
       projectId: project.id,
       purpose: "judge_claim",
+      groupId: group.id,
       system: judgeSystemPrompt(project.brand),
       prompt: judgeUserPrompt(group.canonical, variants, renderPassages(passages)),
       schema: JudgeSchema,

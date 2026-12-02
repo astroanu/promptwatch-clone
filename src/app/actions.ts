@@ -88,6 +88,7 @@ export async function extractClaims(projectId: number) {
 
 export async function runFactCheck(projectId: number) {
   startFactCheck(projectId);
+  revalidatePath(`/projects/${projectId}`);
   revalidatePath(`/projects/${projectId}/claims`);
 }
 

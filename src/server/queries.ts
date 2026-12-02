@@ -1,7 +1,20 @@
 import "server-only";
-import { and, asc, count, desc, eq } from "drizzle-orm";
+import { and, asc, count, desc, eq, max, sum } from "drizzle-orm";
 import { getDb } from "@/db";
-import { claimGroups, claims, evidence, pages, projects, prompts, runBatches, runs, sentences, sourceVerdicts, type Run } from "@/db/schema";
+import {
+  claimGroups,
+  claims,
+  evidence,
+  llmCalls,
+  pages,
+  projects,
+  prompts,
+  runBatches,
+  runs,
+  sentences,
+  sourceVerdicts,
+  type Run,
+} from "@/db/schema";
 
 export function listProjects() {
   return getDb().select().from(projects).orderBy(desc(projects.createdAt)).all();
@@ -117,4 +130,45 @@ export function getClaimGroupDetail(groupId: number) {
       a.page.kind !== b.page.kind ? (a.page.kind === "brand" ? -1 : 1) : order[a.verdict.verdict] - order[b.verdict.verdict],
     );
   return { group, members, sources };
+}
+
+/** All-time spend for a project: answer runs plus every logged LLM call, by step. */
+export function costSummary(projectId: number) {
+  const db = getDb();
+  const answers = Number(
+    db.select({ total: sum(runs.costUsd) }).from(runs).where(eq(runs.projectId, projectId)).get()?.total ?? 0,
+  );
+  const byPurpose = new Map(
+    db
+      .select({ purpose: llmCalls.purpose, total: sum(llmCalls.costUsd), calls: count() })
+      .from(llmCalls)
+      .where(eq(llmCalls.projectId, projectId))
+      .groupBy(llmCalls.purpose)
+      .all()
+      .map((r) => [r.purpose, { total: Number(r.total ?? 0), calls: r.calls }]),
+  );
+  const llm = [...byPurpose.values()].reduce((s, r) => s + r.total, 0);
+  return { answers, byPurpose, total: answers + llm };
+}
+
+/** Cost of the most recent judge call for a claim group (one call per check). */
+export function lastCheckCost(groupId: number): number | null {
+  const row = getDb()
+    .select({ cost: llmCalls.costUsd })
+    .from(llmCalls)
+    .where(and(eq(llmCalls.groupId, groupId), eq(llmCalls.purpose, "judge_claim")))
+    .orderBy(desc(llmCalls.id))
+    .limit(1)
+    .get();
+  return row?.cost ?? null;
+}
+
+/** When the newest successful answer finished, to tell if claims are older than the answers. */
+export function latestAnswerAt(projectId: number): Date | null {
+  const row = getDb()
+    .select({ at: max(runs.finishedAt) })
+    .from(runs)
+    .where(and(eq(runs.projectId, projectId), eq(runs.status, "success")))
+    .get();
+  return row?.at ? new Date(row.at) : null;
 }

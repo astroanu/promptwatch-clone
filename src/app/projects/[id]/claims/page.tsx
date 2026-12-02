@@ -2,7 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { extractClaims, runFactCheck } from "@/app/actions";
 import { AutoRefresh } from "@/components/auto-refresh";
-import { button, buttonSecondary, Card, pct } from "@/components/ui";
+import { button, buttonSecondary, Card, pct, usd } from "@/components/ui";
 import { OutcomeBadge } from "@/components/verdict-badges";
 import { accuracyScore } from "@/lib/check/verdicts";
 import { conflictingTopics, oppositeTopics } from "@/lib/claims/grouping";
@@ -102,6 +102,12 @@ export default async function ClaimsPage({ params }: { params: Promise<{ id: str
                 Of mentions the brand site settles: {pct(accuracy.confirmed / Math.max(1, accuracy.confirmed + accuracy.conflicting))}{" "}
                 confirmed.
                 <div className="text-xs">{project.checkNote}</div>
+                {project.checkCostUsd != null && (
+                  <div className="text-xs">
+                    Check cost {usd(project.checkCostUsd)} ({usd(project.checkCostUsd / Math.max(1, groups.length))} per claim
+                    group){project.claimsCostUsd != null && `; extraction and grouping ${usd(project.claimsCostUsd)}`}.
+                  </div>
+                )}
               </div>
             </div>
           )}

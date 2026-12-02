@@ -23,11 +23,13 @@ export const projects = sqliteTable("projects", {
   claimsError: text("claims_error"),
   claimsNote: text("claims_note"),
   claimsUpdatedAt: integer("claims_updated_at", { mode: "timestamp_ms" }),
+  claimsCostUsd: real("claims_cost_usd"),
   // Fact check state (M4).
   checkStatus: text("check_status").$type<JobStatus>().notNull().default("idle"),
   checkError: text("check_error"),
   checkNote: text("check_note"),
   checkUpdatedAt: integer("check_updated_at", { mode: "timestamp_ms" }),
+  checkCostUsd: real("check_cost_usd"),
   createdAt: createdAt(),
 });
 
@@ -241,6 +243,8 @@ export const llmCalls = sqliteTable(
       .notNull()
       .references(() => projects.id, { onDelete: "cascade" }),
     purpose: text("purpose").notNull(),
+    // Claim group a judge call was for, so each claim shows what its check cost.
+    groupId: integer("group_id").references(() => claimGroups.id, { onDelete: "set null" }),
     model: text("model").notNull(),
     inputTokens: integer("input_tokens").notNull(),
     outputTokens: integer("output_tokens").notNull(),

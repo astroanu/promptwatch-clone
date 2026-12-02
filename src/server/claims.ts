@@ -7,7 +7,7 @@ import { extractionSystemPrompt, groupingSystemPrompt } from "@/lib/claims/promp
 import { ExtractionSchema, GroupingSchema, type ClaimCategory } from "@/lib/claims/schemas";
 import { spanInAnswer } from "@/lib/claims/spans";
 import { forEachLimited } from "@/lib/concurrency";
-import { structuredCall } from "./llm";
+import { llmCostSince, structuredCall } from "./llm";
 
 const EXTRACT_CONCURRENCY = 4;
 
@@ -18,7 +18,8 @@ export function startClaimExtraction(projectId: number): void {
   if (!project) throw new Error("Project not found");
   if (project.claimsStatus === "running") throw new Error("Claim extraction is already running");
 
-  setStatus(projectId, { claimsStatus: "running", claimsError: null, claimsNote: null });
+  // Keep the previous note: if this run fails, the previous claims are still in place.
+  setStatus(projectId, { claimsStatus: "running", claimsError: null });
   void extractAndGroup(project).catch((err) =>
     setStatus(projectId, { claimsStatus: "error", claimsError: err instanceof Error ? err.message : String(err) }),
   );
@@ -51,6 +52,7 @@ interface Extracted {
 }
 
 async function extractAndGroup(project: Project): Promise<void> {
+  const startedAt = new Date();
   const answers = currentAnswers(project.id);
   if (answers.length === 0) throw new Error("No answers mention the brand yet. Run prompts first.");
 
@@ -128,6 +130,12 @@ async function extractAndGroup(project: Project): Promise<void> {
   setStatus(project.id, {
     claimsStatus: "done",
     claimsUpdatedAt: new Date(),
+    claimsCostUsd: llmCostSince(project.id, ["extract_claims", "group_claims"], startedAt),
+    // New claim groups have not been checked yet.
+    checkStatus: "idle",
+    checkNote: null,
+    checkError: null,
+    checkCostUsd: null,
     claimsNote:
       `${extracted.length} claims from ${answers.length} answers in ${groups.length} groups` +
       (dropped ? `; ${dropped} dropped because their quoted span was not found in the answer` : ""),

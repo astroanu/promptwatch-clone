@@ -117,6 +117,14 @@ Measured on the Fathom demo (8 prompts, 2 providers, `claude-opus-5-5` for check
 
 The fact check costs about **$0.02 per claim group**. Corpus building is plain HTTP and costs nothing.
 
+Costs are shown in the app:
+- **Project page:** total spend, spend by step (answers, extraction, grouping, judge), and the cost of the last extraction and the last fact check (with cost per claim).
+- **Claims page:** last fact check cost and extraction cost.
+- **Each claim:** what its own check cost.
+- **Each batch and answer:** what it cost.
+
+Token costs use list prices from `src/lib/pricing.ts`; Perplexity costs are the ones its API reports.
+
 Each run stores the prompt text sent, model, timestamps, answer, cited URLs, tokens and cost.
 
 ## Known limits (so far)
@@ -131,6 +139,7 @@ Each run stores the prompt text sent, model, timestamps, answer, cited URLs, tok
 - **Some sites block crawlers.** Review sites like G2 and Software Advice return HTTP 403. Those pages are listed as failed and not used as evidence.
 - **No JavaScript rendering.** Pages that render content client-side yield little or no text and are flagged. Fathom's marketing pages render server-side.
 - **robots.txt is only read for sitemap locations.** Crawl rules are not enforced; the crawler fetches at most about 45 pages per build.
+- **Changing inputs clears dependent results.** Rebuilding the corpus clears fact check results, because evidence points at the old pages. Re-extracting claims replaces the claim groups, which need a new check. If a job fails (e.g. the API is out of credits), the previous results stay in place.
 - **Runs live in the server process.** A restart mid-batch marks unfinished runs as interrupted.
 
 ## Reset data

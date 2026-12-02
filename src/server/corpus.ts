@@ -1,7 +1,7 @@
 import "server-only";
 import { and, eq } from "drizzle-orm";
 import { getDb } from "@/db";
-import { pages, projects, prompts, runs, sentences, type Project } from "@/db/schema";
+import { claimGroups, pages, projects, prompts, runs, sentences, type Project } from "@/db/schema";
 import { forEachLimited } from "@/lib/concurrency";
 import { fetchDoc } from "@/lib/corpus/fetch-page";
 import { htmlToText } from "@/lib/corpus/html-to-text";
@@ -69,9 +69,18 @@ async function buildCorpus(project: Project): Promise<void> {
     citedLimit: CITED_PAGE_LIMIT,
   });
 
-  // 3. Replace the old corpus. Sentences cascade.
+  // 3. Replace the old corpus. Sentences, evidence and source verdicts cascade, so fact check
+  //    results are cleared too: they referred to the old pages.
   const pageIds = db.transaction((tx) => {
     tx.delete(pages).where(eq(pages.projectId, project.id)).run();
+    tx.update(claimGroups)
+      .set({ outcome: null, lean: null, checkNote: null, checkError: null, checkedAt: null })
+      .where(eq(claimGroups.projectId, project.id))
+      .run();
+    tx.update(projects)
+      .set({ checkStatus: "idle", checkNote: null, checkError: null, checkCostUsd: null })
+      .where(eq(projects.id, project.id))
+      .run();
     if (plan.length === 0) return [];
     return tx
       .insert(pages)

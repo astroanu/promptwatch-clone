@@ -1,10 +1,10 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { markClaim } from "@/app/actions";
-import { buttonSecondary, Card } from "@/components/ui";
+import { buttonSecondary, Card, usd } from "@/components/ui";
 import { readAgainstMark } from "@/lib/check/verdicts";
 import { OutcomeBadge, stanceBorder, VerdictBadge } from "@/components/verdict-badges";
-import { getClaimGroupDetail, getProject } from "@/server/queries";
+import { getClaimGroupDetail, getProject, lastCheckCost } from "@/server/queries";
 
 export const dynamic = "force-dynamic";
 
@@ -29,6 +29,9 @@ export default async function ClaimDetail({ params }: { params: Promise<{ id: st
           </span>
           <span className="rounded bg-gray-100 px-2 py-0.5 text-xs text-gray-700">{group.category}</span>
           <code className="text-xs text-gray-500">{group.topicKey}</code>
+          {lastCheckCost(group.id) != null && (
+            <span className="text-xs text-gray-500">check cost {usd(lastCheckCost(group.id))}</span>
+          )}
         </div>
         {group.checkNote && <p className="mt-2 text-sm text-gray-700">{group.checkNote}</p>}
         <div className="mt-3 flex flex-wrap items-center gap-2 text-sm">
