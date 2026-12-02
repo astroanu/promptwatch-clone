@@ -41,10 +41,11 @@ Each milestone ends with a review stop. Code is committed only after the user ve
 - [x] Re-run on demand
 
 ### M2 Evidence corpus (req 9, part)
-- [ ] Sitemap crawl (index aware), rank URLs by keyword, keep top 15-20
-- [ ] Fetch cited URLs from runs
-- [ ] HTML to text (strip nav, footer, script, style), sentence split with stable ids
-- [ ] Pages view with fetch status and text
+- [x] Sitemap discovery (robots.txt, /sitemap.xml, index files), homepage links as fallback
+- [x] Rank brand URLs by fact words in the path + prompt keywords, penalize blog/changelog/docs; keep top 20
+- [x] Cited URLs from brand-mentioning answers, ranked by answer count, top 25; brand-domain (and subdomain) citations count as brand pages
+- [x] HTML to text (keeps plan-picker buttons and collapsed sections, strips chrome), sentences with exact offsets
+- [x] Pages list and page detail (numbered sentences); rebuild and retry failed
 
 ### M3 Claims (req 7-8)
 - [ ] Extract atomic claims per answer that mentions the brand (Zod schema, few-shot)

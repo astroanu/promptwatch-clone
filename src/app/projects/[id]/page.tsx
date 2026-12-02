@@ -60,6 +60,25 @@ export default async function ProjectPage({ params }: { params: Promise<{ id: st
         </form>
       </Card>
 
+      <Card
+        title="Evidence corpus"
+        actions={
+          <Link href={`/projects/${projectId}/pages`} className={buttonSecondary}>
+            View pages
+          </Link>
+        }
+      >
+        <p className="text-sm text-gray-600">
+          {project.corpusStatus === "idle"
+            ? "Not built yet. Build it after running prompts, so cited pages are included."
+            : project.corpusStatus === "done"
+              ? `Built ${project.corpusUpdatedAt?.toLocaleString() ?? ""}.`
+              : project.corpusStatus === "error"
+                ? `Build failed: ${project.corpusError}`
+                : "Building…"}
+        </p>
+      </Card>
+
       <Card title="Run history">
         {batches.length === 0 ? (
           <p className="text-sm text-gray-500">No runs yet.</p>

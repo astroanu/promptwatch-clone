@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { index, integer, real, sqliteTable, text } from "drizzle-orm/sqlite-core";
+import { index, integer, real, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
 
 const createdAt = () =>
   integer("created_at", { mode: "timestamp_ms" })
@@ -12,8 +12,14 @@ export const projects = sqliteTable("projects", {
   website: text("website").notNull(),
   aliases: text("aliases", { mode: "json" }).$type<string[]>().notNull().default([]),
   competitors: text("competitors", { mode: "json" }).$type<string[]>().notNull().default([]),
+  // Evidence corpus build state (M2).
+  corpusStatus: text("corpus_status").$type<CorpusStatus>().notNull().default("idle"),
+  corpusError: text("corpus_error"),
+  corpusUpdatedAt: integer("corpus_updated_at", { mode: "timestamp_ms" }),
   createdAt: createdAt(),
 });
+
+export type CorpusStatus = "idle" | "discovering" | "fetching" | "done" | "error";
 
 export const prompts = sqliteTable(
   "prompts",
@@ -74,6 +80,55 @@ export const runs = sqliteTable(
   (t) => [index("runs_batch_idx").on(t.batchId), index("runs_project_idx").on(t.projectId)],
 );
 
+export type PageKind = "brand" | "third_party";
+export type PageSource = "sitemap" | "homepage" | "citation";
+export type PageStatus = "pending" | "fetching" | "ok" | "error";
+
+// A page fetched as evidence: the brand's own site, or a page an answer cited.
+export const pages = sqliteTable(
+  "pages",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    projectId: integer("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    url: text("url").notNull(),
+    finalUrl: text("final_url"),
+    // By host: a cited page on the brand's domain is still a brand page.
+    kind: text("kind").$type<PageKind>().notNull(),
+    source: text("source").$type<PageSource>().notNull(),
+    // Number of brand-mentioning answers that cited this URL.
+    citedBy: integer("cited_by").notNull().default(0),
+    status: text("status").$type<PageStatus>().notNull().default("pending"),
+    httpStatus: integer("http_status"),
+    title: text("title"),
+    // Extracted text, one block per line. Quotes are verified against this string.
+    text: text("text"),
+    error: text("error"),
+    fetchedAt: integer("fetched_at", { mode: "timestamp_ms" }),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex("pages_project_url_idx").on(t.projectId, t.url)],
+);
+
+// Sentences of a page, with exact offsets: text === page.text.slice(start, end).
+export const sentences = sqliteTable(
+  "sentences",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    pageId: integer("page_id")
+      .notNull()
+      .references(() => pages.id, { onDelete: "cascade" }),
+    idx: integer("idx").notNull(),
+    start: integer("start").notNull(),
+    end: integer("end").notNull(),
+    text: text("text").notNull(),
+  },
+  (t) => [index("sentences_page_idx").on(t.pageId)],
+);
+
 export type Project = typeof projects.$inferSelect;
 export type Prompt = typeof prompts.$inferSelect;
 export type Run = typeof runs.$inferSelect;
+export type Page = typeof pages.$inferSelect;
+export type SentenceRow = typeof sentences.$inferSelect;

@@ -71,6 +71,12 @@ If a key is missing, the app still runs. Runs for that provider fail with a clea
    - Perplexity `perplexity/sonar` (Agent API), up to 3 searches. Citations are the search results it used, since its answers carry no inline citation markers.
 4. **Mentions.** Whole-word, case-insensitive match on brand, aliases and the website's domain. Competitor mentions are tracked the same way.
 5. **Visibility per model** = answers that mention the brand / successful answers. Failed runs are excluded.
+6. **Evidence corpus.** "Build corpus" collects the pages claims are checked against:
+   - **Brand pages:** URLs from the site's sitemap (or homepage links if there is none), ranked by words in the path that usually mean product facts (pricing, features, compliance, about...) plus words from the prompts. Blog, changelog, docs and similar sections are pushed down. Top 20 are kept.
+   - **Cited pages:** URLs cited by answers that mention the brand, ranked by how many answers cite them. Top 25 are kept. A cited page on the brand's domain or a subdomain counts as a brand page.
+   - Each page is converted to plain text, one block (heading, paragraph, list item, table row, button) per line, then split into sentences. Each sentence stores its exact start and end offset in the page text, so a quote can always be checked against the page.
+
+   Build the corpus after running prompts, so cited pages are included. Rebuilding replaces all pages.
 
 Each run stores the prompt text sent, model, timestamps, answer, cited URLs, tokens and cost.
 
@@ -79,6 +85,9 @@ Each run stores the prompt text sent, model, timestamps, answer, cited URLs, tok
 - **Brand name ambiguity.** "Fathom" is also an AI notetaker (fathom.video, fathom.ai) and other companies. Mention detection matches the name, not the product. Perplexity sources included those other companies' pages.
 - **Paused Anthropic searches.** If Claude's server-side search loop pauses (`pause_turn`), the AI SDK treats it as finished and does not resume, so the answer could be cut short. Rare with 3 searches max.
 - **API answers are a stand-in** for what the ChatGPT, Claude or Perplexity apps show. Apps add their own system prompts, memory and location.
+- **Some sites block crawlers.** Review sites like G2 and Software Advice return HTTP 403. Those pages are listed as failed and not used as evidence.
+- **No JavaScript rendering.** Pages that render content client-side yield little or no text and are flagged. Fathom's marketing pages render server-side.
+- **robots.txt is only read for sitemap locations.** Crawl rules are not enforced; the crawler fetches at most about 45 pages per build.
 - **Runs live in the server process.** A restart mid-batch marks unfinished runs as interrupted.
 
 ## Reset data

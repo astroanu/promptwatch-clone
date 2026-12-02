@@ -23,11 +23,20 @@ function createDb(): DB {
   const db = drizzle(sqlite, { schema });
   migrate(db, { migrationsFolder: path.resolve("./drizzle") });
 
-  // Background runs live in this process. Any left pending/running belong to a
-  // previous process and will never finish, so mark them failed (retry is possible).
+  // Background jobs live in this process. Any left pending/running belong to a
+  // previous process and will never finish, so mark them failed (they can be re-run).
   db.update(schema.runs)
     .set({ status: "error", error: "Interrupted (server restarted)" })
     .where(inArray(schema.runs.status, ["pending", "running"]))
+    .run();
+  // Same for corpus builds and page fetches.
+  db.update(schema.projects)
+    .set({ corpusStatus: "error", corpusError: "Interrupted (server restarted)" })
+    .where(inArray(schema.projects.corpusStatus, ["discovering", "fetching"]))
+    .run();
+  db.update(schema.pages)
+    .set({ status: "error", error: "Interrupted (server restarted)" })
+    .where(inArray(schema.pages.status, ["pending", "fetching"]))
     .run();
   return db;
 }

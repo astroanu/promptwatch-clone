@@ -6,6 +6,7 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 import { getDb } from "@/db";
 import { projects, prompts } from "@/db/schema";
+import { retryFailedPages, startCorpusBuild } from "@/server/corpus";
 import { retryFailed, startBatch } from "@/server/runner";
 
 /** "a, b ,, c" -> ["a", "b", "c"] */
@@ -66,4 +67,14 @@ export async function runAllPrompts(projectId: number) {
 export async function retryFailedRuns(projectId: number, batchId: number) {
   retryFailed(batchId);
   revalidatePath(`/projects/${projectId}/batches/${batchId}`);
+}
+
+export async function buildCorpus(projectId: number) {
+  startCorpusBuild(projectId);
+  redirect(`/projects/${projectId}/pages`);
+}
+
+export async function retryPages(projectId: number) {
+  retryFailedPages(projectId);
+  revalidatePath(`/projects/${projectId}/pages`);
 }

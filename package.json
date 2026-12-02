@@ -17,6 +17,7 @@
     "@ai-sdk/perplexity": "^5.0.41",
     "ai": "^7.0.187",
     "better-sqlite3": "^13.2.0",
+    "cheerio": "^1.2.0",
     "drizzle-orm": "^0.45.4",
     "next": "15.5.29",
     "react": "19.1.0",
