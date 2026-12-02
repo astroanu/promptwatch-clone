@@ -6,8 +6,9 @@
 |---|---|
 | App | Next.js 15 (App Router), TypeScript, Tailwind |
 | DB | SQLite (better-sqlite3) + Drizzle ORM, migrations applied on boot |
-| Answer providers | Anthropic (web search tool) and Perplexity (Sonar, returns citations) |
-| Extraction / judging | Anthropic via Vercel AI SDK `generateObject` + Zod |
+| LLM SDK | Vercel AI SDK (`ai`, `@ai-sdk/anthropic`, `@ai-sdk/perplexity`) |
+| Answer providers | Anthropic `claude-opus-5-5` + web search, Perplexity `perplexity/sonar` via the Agent API, web search tool on |
+| Extraction / judging | Anthropic via AI SDK structured output, validated with Zod |
 | Page fetching | `fetch` + cheerio, sitemap index aware |
 | Jobs | In-process async, `status` columns, UI polls |
 | Tests | Vitest for pure logic (mentions, verdict rules, quote verification) |
@@ -22,21 +23,22 @@ Each milestone ends with a review stop. Code is committed only after the user ve
 ## Milestones
 
 ### M0 Skeleton
-- [ ] Next.js scaffold, Tailwind, ESLint
-- [ ] SQLite + Drizzle, auto-migrate on first DB access
-- [ ] `.env.example`, `.gitignore` for `.env` and `data/`
-- [ ] App shell layout, DB health check on home page
-- [ ] Vitest wired up
+- [x] Next.js scaffold, Tailwind, ESLint
+- [x] SQLite + Drizzle, auto-migrate on first DB access
+- [x] `.env.example`, `.gitignore` for `.env` and `data/`
+- [x] App shell layout, DB health check on home page
+- [x] Vitest wired up
 
 ### M1 Tracker (req 1-6)
-- [ ] Project CRUD: brand, website, aliases, competitors
-- [ ] Prompt CRUD
-- [ ] Provider adapters: Anthropic + web search, Perplexity Sonar; normalized `{answer, citations, usage}`
-- [ ] Run batch: every prompt x every provider, `Promise.allSettled`, concurrency cap, per-run status and error
-- [ ] Store prompt text snapshot, model, timestamp, answer, citations
-- [ ] Mention detection (brand + aliases, word boundary) and competitor mentions
-- [ ] Visibility per model; run history and answer detail views
-- [ ] Re-run on demand
+- [x] Project CRUD: brand, website, aliases, competitors
+- [x] Prompt CRUD
+- [x] Provider adapters: Anthropic + web search, Perplexity Sonar; normalized `{answer, citations, usage}`
+- [x] Run batch: every prompt x every provider, per-provider queues with concurrency caps, per-run status and error
+- [x] Rate limits: Perplexity concurrency 2 and 5 retries with backoff; both caps configurable
+- [x] Store prompt text snapshot, model, timestamp, answer, citations
+- [x] Mention detection (brand + aliases, word boundary) and competitor mentions
+- [x] Visibility per model; run history and answer detail views
+- [x] Re-run on demand
 
 ### M2 Evidence corpus (req 9, part)
 - [ ] Sitemap crawl (index aware), rank URLs by keyword, keep top 15-20

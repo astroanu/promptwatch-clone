@@ -2,6 +2,7 @@ import "server-only";
 import fs from "node:fs";
 import path from "node:path";
 import Database from "better-sqlite3";
+import { inArray } from "drizzle-orm";
 import { drizzle, type BetterSQLite3Database } from "drizzle-orm/better-sqlite3";
 import { migrate } from "drizzle-orm/better-sqlite3/migrator";
 import * as schema from "./schema";
@@ -21,6 +22,13 @@ function createDb(): DB {
 
   const db = drizzle(sqlite, { schema });
   migrate(db, { migrationsFolder: path.resolve("./drizzle") });
+
+  // Background runs live in this process. Any left pending/running belong to a
+  // previous process and will never finish, so mark them failed (retry is possible).
+  db.update(schema.runs)
+    .set({ status: "error", error: "Interrupted (server restarted)" })
+    .where(inArray(schema.runs.status, ["pending", "running"]))
+    .run();
   return db;
 }
 

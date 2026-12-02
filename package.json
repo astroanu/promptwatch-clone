@@ -9,9 +9,13 @@
     "lint": "eslint",
     "test": "vitest run --passWithNoTests",
     "db:generate": "drizzle-kit generate",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "seed": "tsx --env-file-if-exists=.env.local --conditions=react-server scripts/seed.ts"
   },
   "dependencies": {
+    "@ai-sdk/anthropic": "^4.0.113",
+    "@ai-sdk/perplexity": "^5.0.41",
+    "ai": "^7.0.187",
     "better-sqlite3": "^13.2.0",
     "drizzle-orm": "^0.45.4",
     "next": "15.5.29",
