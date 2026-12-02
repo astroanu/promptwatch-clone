@@ -1,7 +1,7 @@
 import "server-only";
-import { asc, count, desc, eq } from "drizzle-orm";
+import { and, asc, count, desc, eq } from "drizzle-orm";
 import { getDb } from "@/db";
-import { pages, projects, prompts, runBatches, runs, sentences, type Run } from "@/db/schema";
+import { claimGroups, claims, evidence, pages, projects, prompts, runBatches, runs, sentences, sourceVerdicts, type Run } from "@/db/schema";
 
 export function listProjects() {
   return getDb().select().from(projects).orderBy(desc(projects.createdAt)).all();
@@ -73,4 +73,48 @@ export function getPageWithSentences(pageId: number) {
   if (!page) return undefined;
   const rows = db.select().from(sentences).where(eq(sentences.pageId, pageId)).orderBy(asc(sentences.idx)).all();
   return { ...page, sentences: rows };
+}
+
+/** Brand pages flagged "Needs update", with the claims they contradict. */
+export function pagesNeedingUpdate(projectId: number) {
+  const rows = getDb()
+    .select({ pageId: sourceVerdicts.pageId, groupId: claimGroups.id, canonical: claimGroups.canonical })
+    .from(sourceVerdicts)
+    .innerJoin(claimGroups, eq(claimGroups.id, sourceVerdicts.groupId))
+    .where(and(eq(claimGroups.projectId, projectId), eq(sourceVerdicts.needsUpdate, true)))
+    .all();
+  return Map.groupBy(rows, (r) => r.pageId);
+}
+
+/** One claim group with its member claims, per-source verdicts and verified quotes. */
+export function getClaimGroupDetail(groupId: number) {
+  const db = getDb();
+  const group = db.select().from(claimGroups).where(eq(claimGroups.id, groupId)).get();
+  if (!group) return undefined;
+  const members = db
+    .select({ claim: claims, run: { id: runs.id, batchId: runs.batchId, provider: runs.provider, promptText: runs.promptText } })
+    .from(claims)
+    .innerJoin(runs, eq(runs.id, claims.runId))
+    .where(eq(claims.groupId, groupId))
+    .all();
+  const verdicts = db
+    .select({ verdict: sourceVerdicts, page: { id: pages.id, url: pages.url, title: pages.title, kind: pages.kind } })
+    .from(sourceVerdicts)
+    .innerJoin(pages, eq(pages.id, sourceVerdicts.pageId))
+    .where(eq(sourceVerdicts.groupId, groupId))
+    .all();
+  const quotes = db
+    .select({ evidence, idx: sentences.idx })
+    .from(evidence)
+    .innerJoin(sentences, eq(sentences.id, evidence.sentenceId))
+    .where(eq(evidence.groupId, groupId))
+    .all();
+  const quotesByPage = Map.groupBy(quotes, (q) => q.evidence.pageId);
+  const order = { supports: 0, contradicts: 1, mixed: 2, nothing_relevant: 3 } as const;
+  const sources = verdicts
+    .map((v) => ({ ...v, quotes: (quotesByPage.get(v.page.id) ?? []).sort((a, b) => a.idx - b.idx) }))
+    .sort((a, b) =>
+      a.page.kind !== b.page.kind ? (a.page.kind === "brand" ? -1 : 1) : order[a.verdict.verdict] - order[b.verdict.verdict],
+    );
+  return { group, members, sources };
 }

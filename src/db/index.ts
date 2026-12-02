@@ -38,6 +38,10 @@ function createDb(): DB {
     .set({ claimsStatus: "error", claimsError: "Interrupted (server restarted)" })
     .where(eq(schema.projects.claimsStatus, "running"))
     .run();
+  db.update(schema.projects)
+    .set({ checkStatus: "error", checkError: "Interrupted (server restarted)" })
+    .where(eq(schema.projects.checkStatus, "running"))
+    .run();
   db.update(schema.pages)
     .set({ status: "error", error: "Interrupted (server restarted)" })
     .where(inArray(schema.pages.status, ["pending", "fetching"]))

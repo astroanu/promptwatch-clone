@@ -89,7 +89,7 @@ export default async function ProjectPage({ params }: { params: Promise<{ id: st
       >
         <p className="text-sm text-gray-600">
           {project.claimsStatus === "done"
-            ? project.claimsNote
+            ? `${project.claimsNote}.${project.checkStatus === "done" ? ` Fact check: ${project.checkNote}.` : ""}`
             : project.claimsStatus === "running"
               ? "Extracting…"
               : project.claimsStatus === "error"

@@ -1,8 +1,10 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { extractClaims } from "@/app/actions";
+import { extractClaims, runFactCheck } from "@/app/actions";
 import { AutoRefresh } from "@/components/auto-refresh";
-import { button, Card } from "@/components/ui";
+import { button, buttonSecondary, Card, pct } from "@/components/ui";
+import { OutcomeBadge } from "@/components/verdict-badges";
+import { accuracyScore } from "@/lib/check/verdicts";
 import { conflictingTopics, oppositeTopics } from "@/lib/claims/grouping";
 import { currentAnswers, listClaimGroups } from "@/server/claims";
 import { getProject } from "@/server/queries";
@@ -16,6 +18,8 @@ export default async function ClaimsPage({ params }: { params: Promise<{ id: str
 
   const groups = listClaimGroups(projectId);
   const running = project.claimsStatus === "running";
+  const checking = project.checkStatus === "running";
+  const accuracy = accuracyScore(groups);
   const opposite = oppositeTopics(groups);
   const conflicting = conflictingTopics(groups);
   const answerCount = currentAnswers(projectId).length;
@@ -23,7 +27,7 @@ export default async function ClaimsPage({ params }: { params: Promise<{ id: str
 
   return (
     <div className="space-y-6">
-      <AutoRefresh active={running} />
+      <AutoRefresh active={running || checking} />
       <div>
         <Link href={`/projects/${projectId}`} className="text-sm text-gray-500 hover:underline">
           ← {project.brand}
@@ -64,6 +68,47 @@ export default async function ClaimsPage({ params }: { params: Promise<{ id: str
       </Card>
 
       {groups.length > 0 && (
+        <Card
+          title="Fact check"
+          actions={
+            <form action={runFactCheck.bind(null, projectId)}>
+              <button className={buttonSecondary} disabled={checking || running}>
+                {project.checkStatus === "idle" ? "Run fact check" : "Re-run fact check"}
+              </button>
+            </form>
+          }
+        >
+          {checking ? (
+            <p className="text-sm text-gray-600">
+              Checking claims against the evidence corpus… {groups.filter((g) => g.checkedAt).length} of {groups.length} done.
+            </p>
+          ) : project.checkStatus === "error" ? (
+            <p className="text-sm text-red-700">Fact check failed: {project.checkError}</p>
+          ) : accuracy.total === 0 ? (
+            <p className="text-sm text-gray-600">Not checked yet. Build the evidence corpus first, then run the check.</p>
+          ) : (
+            <div className="flex flex-wrap items-end gap-8">
+              <div>
+                <div className="text-sm text-gray-500">Accuracy score</div>
+                <div className="text-3xl font-semibold">{pct(accuracy.score)}</div>
+                <div className="text-xs text-gray-500">confirmed claim mentions / all claim mentions</div>
+              </div>
+              <div className="text-sm">
+                <div className="text-green-700">{accuracy.confirmed} confirmed mentions</div>
+                <div className="text-red-700">{accuracy.conflicting} conflicting</div>
+                <div className="text-gray-600">{accuracy.inconclusive} inconclusive</div>
+              </div>
+              <div className="text-sm text-gray-500">
+                Of mentions the brand site settles: {pct(accuracy.confirmed / Math.max(1, accuracy.confirmed + accuracy.conflicting))}{" "}
+                confirmed.
+                <div className="text-xs">{project.checkNote}</div>
+              </div>
+            </div>
+          )}
+        </Card>
+      )}
+
+      {groups.length > 0 && (
         <Card title={`Claim groups (${groups.length})`}>
           <ul className="divide-y">
             {groups.map((g) => (
@@ -71,7 +116,12 @@ export default async function ClaimsPage({ params }: { params: Promise<{ id: str
                 <details>
                   <summary className="flex cursor-pointer flex-wrap items-baseline gap-3 text-sm">
                     <span className="w-10 text-right text-lg font-semibold">{g.mentionCount}×</span>
-                    <span className="flex-1 font-medium">{g.canonical}</span>
+                    <span className="flex-1 font-medium">
+                      <Link href={`/projects/${projectId}/claims/${g.id}`} className="hover:underline">
+                        {g.canonical}
+                      </Link>
+                    </span>
+                    <OutcomeBadge outcome={g.outcome} lean={g.lean} />
                     <span className="rounded bg-gray-100 px-2 py-0.5 text-xs text-gray-700">{g.category}</span>
                     {conflicting.has(g.topicKey) && (
                       <span className="rounded bg-amber-100 px-2 py-0.5 text-xs text-amber-800" title={g.topicKey}>

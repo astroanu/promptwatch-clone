@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { buildCorpus, retryPages } from "@/app/actions";
 import { AutoRefresh } from "@/components/auto-refresh";
 import { button, buttonSecondary, Card, StatusBadge } from "@/components/ui";
-import { getProject, listPages } from "@/server/queries";
+import { getProject, listPages, pagesNeedingUpdate } from "@/server/queries";
 
 export const dynamic = "force-dynamic";
 
@@ -13,6 +13,7 @@ export default async function PagesPage({ params }: { params: Promise<{ id: stri
   if (!project) notFound();
 
   const rows = listPages(projectId);
+  const flagged = pagesNeedingUpdate(projectId);
   const building = project.corpusStatus === "discovering" || project.corpusStatus === "fetching";
   const fetching = rows.some((p) => p.status === "pending" || p.status === "fetching");
   const failed = rows.filter((p) => p.status === "error").length;
@@ -56,8 +57,8 @@ export default async function PagesPage({ params }: { params: Promise<{ id: stri
         </p>
       </Card>
 
-      <PageTable title="Brand pages" projectId={projectId} rows={brand} />
-      <PageTable title="Cited third-party pages" projectId={projectId} rows={thirdParty} />
+      <PageTable title="Brand pages" projectId={projectId} rows={brand} flagged={flagged} />
+      <PageTable title="Cited third-party pages" projectId={projectId} rows={thirdParty} flagged={flagged} />
     </div>
   );
 }
@@ -73,7 +74,17 @@ function CorpusStatusLine({ status, error, updatedAt }: { status: string; error:
   return <span className={status === "error" ? "text-red-700" : ""}>{label[status] ?? status}</span>;
 }
 
-function PageTable({ title, projectId, rows }: { title: string; projectId: number; rows: ReturnType<typeof listPages> }) {
+function PageTable({
+  title,
+  projectId,
+  rows,
+  flagged,
+}: {
+  title: string;
+  projectId: number;
+  rows: ReturnType<typeof listPages>;
+  flagged: ReturnType<typeof pagesNeedingUpdate>;
+}) {
   if (rows.length === 0) return null;
   return (
     <Card title={`${title} (${rows.length})`}>
@@ -96,6 +107,16 @@ function PageTable({ title, projectId, rows }: { title: string; projectId: numbe
                 </Link>
                 <div className="truncate text-xs text-gray-500">{p.url}</div>
                 {p.error && <div className="text-xs text-amber-700">{p.error}</div>}
+                {flagged.get(p.id)?.map((f) => (
+                  <div key={f.groupId} className="mt-1 text-xs">
+                    <span className="mr-1 rounded bg-red-600 px-1.5 py-0.5 font-medium text-white">Needs update</span>
+                    on{" "}
+                    <Link href={`/projects/${projectId}/claims/${f.groupId}`} className="text-red-700 hover:underline">
+                      “{f.canonical}”
+                    </Link>
+                    {" "}(brand pages disagree; see the claim)
+                  </div>
+                ))}
               </td>
               <td>{p.source}</td>
               <td>{p.citedBy ? `${p.citedBy} answers` : "-"}</td>

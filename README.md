@@ -84,6 +84,38 @@ If a key is missing, the app still runs. Runs for that provider fail with a clea
    - **Counts:** a group's count is the number of answers that made the claim.
    - **Disagreements:** groups that share a topic key disagree (e.g. "7-day trial" vs "30-day trial"). If their polarities differ, it is flagged as an opposite claim ("requires a card" vs "does not require a card").
    - All structured LLM output is validated against Zod schemas. Every call's tokens and cost are logged in `llm_calls`.
+8. **Fact check.** "Run fact check" checks every claim group against the evidence corpus:
+   - **Retrieval:** BM25 keyword search over all page sentences, using the canonical claim plus every wording of it. Numbers are normalized (`200K` = `200,000`), words are cut to a 5-letter stem (`Canadian` matches `Canada`), and the brand name is ignored since it is everywhere. Brand pages and third-party pages get separate budgets (12 and 8 hits), so review sites can't crowd out the brand. Each hit comes with one sentence of context either side. Boilerplate repeated across pages is kept once.
+   - **Judge:** one LLM call per claim group labels the sentences that matter as `supports`, `contradicts` or `related` (with a lean when it only hints). The judge returns **sentence ids, never quote text**. The quote is the stored sentence, and code checks it is an exact substring of the page text at its stored offsets before saving it. A quote that fails the check is dropped, not shown.
+   - **Verdict per source** (computed in code): a page with only supporting quotes is **Supports**, only contradicting is **Contradicts**, both is **Mixed**, neither is **Nothing relevant**. Every page the judge was shown gets a verdict.
+   - **Overall outcome** (computed in code). The brand's own site is the authority on facts about the brand:
+     - **Confirmed:** a brand page supports the claim and none contradicts it.
+     - **Conflicting:** a brand page contradicts it.
+     - **Inconclusive:** no brand page states it either way. Third-party pages alone never confirm or refute. They, plus brand sentences that only hint, set a lean: **leans confirmed** / **leans conflicting**.
+   - **Needs update:** a brand page that states something wrong about a claim.
+     - If you mark the claim **Accurate**, brand pages that contradict it are flagged. If you mark it **Inaccurate**, brand pages that support it are flagged.
+     - Without a mark, pages are flagged only when the brand site disagrees with itself. Code can't know which side is right, so the minority side is flagged (both sides on a tie). A page that contradicts itself is always flagged.
+     - Flags are recomputed from stored verdicts when the mark changes, with no LLM call.
+   - **Your mark** is shown against the evidence ("The brand site contradicts your mark…").
+
+## Accuracy score
+
+**Accuracy = confirmed claim mentions / all checked claim mentions.**
+
+A *claim mention* is one answer making one claim, so a claim group made in 4 answers counts 4 times. Conflicting and inconclusive mentions are in the denominator: a claim the brand site doesn't back up is not counted as accurate. Groups whose check failed are left out of both sides. The claims page also shows the share confirmed among mentions the brand site settles (confirmed / (confirmed + conflicting)).
+
+## Cost per check
+
+Measured on the Fathom demo (8 prompts, 2 providers, `claude-opus-5-5` for checking), December 2026:
+
+| Step | Calls | Cost |
+|---|---|---|
+| Answers (16 runs: Anthropic with web search, Perplexity sonar) | 16 | see each batch page (about $0.004 per Perplexity answer) |
+| Claim extraction (15 answers) | 15 | $0.29 |
+| Claim grouping (152 claims) | 1 | $0.18 |
+| Fact check (87 claim groups) | 87 | $1.78 |
+
+The fact check costs about **$0.02 per claim group**. Corpus building is plain HTTP and costs nothing.
 
 Each run stores the prompt text sent, model, timestamps, answer, cited URLs, tokens and cost.
 
@@ -92,6 +124,9 @@ Each run stores the prompt text sent, model, timestamps, answer, cited URLs, tok
 - **Brand name ambiguity.** "Fathom" is also an AI notetaker (fathom.video, fathom.ai) and other companies. Mention detection matches the name, not the product. Perplexity sources included those other companies' pages.
 - **Paused Anthropic searches.** If Claude's server-side search loop pauses (`pause_turn`), the AI SDK treats it as finished and does not resume, so the answer could be cut short. Rare with 3 searches max.
 - **API answers are a stand-in** for what the ChatGPT, Claude or Perplexity apps show. Apps add their own system prompts, memory and location.
+- **The brand site is treated as the authority.** If the site itself is wrong and every review site is right, the claim still shows as Conflicting, and the site page shows as Needs update only when other brand pages or your mark say so.
+- **The judge can be generous.** It sometimes counts a sentence that is compatible with a claim as support ("our US infrastructure" for "runs on its own infrastructure"). Every quote is shown so a reader can disagree.
+- **Keyword retrieval misses pure synonyms.** If a page states a fact in completely different words, BM25 may not surface it and the claim ends up Inconclusive. Embeddings would help.
 - **Grouping is a model judgment.** Near-duplicates occasionally stay in separate groups, and related contradictions can land under different topic keys, so the disagreement flag can miss them. Each group is still fact-checked on its own.
 - **Some sites block crawlers.** Review sites like G2 and Software Advice return HTTP 403. Those pages are listed as failed and not used as evidence.
 - **No JavaScript rendering.** Pages that render content client-side yield little or no text and are flagged. Fathom's marketing pages render server-side.

@@ -55,12 +55,12 @@ Each milestone ends with a review stop. Code is committed only after the user ve
 - [x] `llm_calls` table logs tokens and cost for every extraction/judging call
 
 ### M4 Fact check (req 9-13)
-- [ ] Retrieval: keyword/BM25 top sentences per claim across pages
-- [ ] Judge returns sentence ids + label (supports / contradicts / related), quotes filled from store
-- [ ] Verbatim check `pageText.includes(quote)`; drop failures
-- [ ] Per-source verdict and overall outcome computed in code
-- [ ] "Needs update" flag for brand pages
-- [ ] Accuracy score; claim detail view with quotes per source
+- [x] Retrieval: BM25 over sentences (number normalization, 5-letter stems, brand name ignored), separate brand / third-party budgets, context sentences, boilerplate dedupe
+- [x] Judge returns sentence ids + stance + lean; quotes come from the sentence store
+- [x] Verbatim check: page text at stored offsets equals the quote, and the page text contains it; failures dropped
+- [x] Per-source verdict and overall outcome computed in code (brand site is the authority)
+- [x] "Needs update" for brand pages, driven by the user's mark or, without one, the minority side when brand pages disagree
+- [x] Accuracy score (confirmed mentions / checked mentions); claim detail view with quotes per source
 
 ### M5 Cost and polish
 - [ ] Log every LLM call (tokens, cost) and show cost per check
@@ -71,10 +71,11 @@ Each milestone ends with a review stop. Code is committed only after the user ve
 - [ ] README: architecture, claims/evidence/verdicts, accuracy definition, cost, limits, next week
 
 ### Bonus (if time)
-- [ ] User marks claim Accurate / Inaccurate, verdict read relative to mark
-- [ ] Opposite claim detection (from polarity + topic key)
-- [ ] Leans confirmed / leans conflicting
+- [x] User marks claim Accurate / Inaccurate, verdict read relative to mark (also drives "Needs update")
+- [x] Opposite claim detection (topic key + polarity, from M3)
+- [x] Leans confirmed / leans conflicting
 - [ ] Scheduled runs and check history
+- [ ] Cost per check in the UI (M5)
 
 ## Out of scope
 Auth, multi-user, Postgres, job queue, headless browser rendering, embeddings, streaming.

@@ -1,0 +1,1 @@
+ALTER TABLE `claim_groups` ADD `user_mark` text;

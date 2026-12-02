@@ -6,6 +6,7 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 import { getDb } from "@/db";
 import { projects, prompts } from "@/db/schema";
+import { setUserMark, startFactCheck } from "@/server/check";
 import { startClaimExtraction } from "@/server/claims";
 import { retryFailedPages, startCorpusBuild } from "@/server/corpus";
 import { retryFailed, startBatch } from "@/server/runner";
@@ -83,4 +84,14 @@ export async function retryPages(projectId: number) {
 export async function extractClaims(projectId: number) {
   startClaimExtraction(projectId);
   redirect(`/projects/${projectId}/claims`);
+}
+
+export async function runFactCheck(projectId: number) {
+  startFactCheck(projectId);
+  revalidatePath(`/projects/${projectId}/claims`);
+}
+
+export async function markClaim(projectId: number, groupId: number, mark: "accurate" | "inaccurate" | null) {
+  setUserMark(groupId, mark);
+  revalidatePath(`/projects/${projectId}/claims/${groupId}`);
 }

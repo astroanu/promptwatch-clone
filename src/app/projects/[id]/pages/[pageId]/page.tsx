@@ -35,7 +35,7 @@ export default async function PageDetail({ params }: { params: Promise<{ id: str
         ) : (
           <ol className="space-y-1 text-sm">
             {page.sentences.map((s) => (
-              <li key={s.id} className="flex gap-3">
+              <li key={s.id} id={`s${s.idx}`} className="flex scroll-mt-20 gap-3 target:bg-yellow-100">
                 <span className="w-12 shrink-0 text-right font-mono text-xs text-gray-400">s{s.idx}</span>
                 <span>{s.text}</span>
               </li>

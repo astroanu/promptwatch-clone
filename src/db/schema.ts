@@ -1,6 +1,7 @@
 import { sql } from "drizzle-orm";
 import { index, integer, real, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
 import type { ClaimCategory } from "@/lib/claims/schemas";
+import type { Lean, Outcome, OutcomeLean, SourceVerdict, Stance, UserMark } from "@/lib/check/verdicts";
 
 const createdAt = () =>
   integer("created_at", { mode: "timestamp_ms" })
@@ -22,6 +23,11 @@ export const projects = sqliteTable("projects", {
   claimsError: text("claims_error"),
   claimsNote: text("claims_note"),
   claimsUpdatedAt: integer("claims_updated_at", { mode: "timestamp_ms" }),
+  // Fact check state (M4).
+  checkStatus: text("check_status").$type<JobStatus>().notNull().default("idle"),
+  checkError: text("check_error"),
+  checkNote: text("check_note"),
+  checkUpdatedAt: integer("check_updated_at", { mode: "timestamp_ms" }),
   createdAt: createdAt(),
 });
 
@@ -149,6 +155,14 @@ export const claimGroups = sqliteTable(
     polarity: text("polarity").$type<"affirms" | "denies">().notNull(),
     // Number of answers making this claim.
     mentionCount: integer("mention_count").notNull(),
+    // The user's own judgement of the claim (bonus). Decides which brand pages "need update".
+    userMark: text("user_mark").$type<UserMark>(),
+    // Fact check result (M4). Null until checked.
+    outcome: text("outcome").$type<Outcome>(),
+    lean: text("lean").$type<OutcomeLean>(),
+    checkNote: text("check_note"),
+    checkError: text("check_error"),
+    checkedAt: integer("checked_at", { mode: "timestamp_ms" }),
     createdAt: createdAt(),
   },
   (t) => [index("claim_groups_project_idx").on(t.projectId)],
@@ -173,6 +187,49 @@ export const claims = sqliteTable(
     createdAt: createdAt(),
   },
   (t) => [index("claims_project_idx").on(t.projectId), index("claims_group_idx").on(t.groupId)],
+);
+
+// A verified quote from a page, labelled by the judge for one claim group (M4).
+export const evidence = sqliteTable(
+  "evidence",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    groupId: integer("group_id")
+      .notNull()
+      .references(() => claimGroups.id, { onDelete: "cascade" }),
+    pageId: integer("page_id")
+      .notNull()
+      .references(() => pages.id, { onDelete: "cascade" }),
+    sentenceId: integer("sentence_id")
+      .notNull()
+      .references(() => sentences.id, { onDelete: "cascade" }),
+    stance: text("stance").$type<Stance>().notNull(),
+    lean: text("lean").$type<Lean>().notNull(),
+    // Exact page text at [start, end). Stored only after checking it is a verbatim substring.
+    quote: text("quote").notNull(),
+    start: integer("start").notNull(),
+    end: integer("end").notNull(),
+  },
+  (t) => [index("evidence_group_idx").on(t.groupId)],
+);
+
+// Verdict for one claim group on one page that was searched (M4).
+export const sourceVerdicts = sqliteTable(
+  "source_verdicts",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    groupId: integer("group_id")
+      .notNull()
+      .references(() => claimGroups.id, { onDelete: "cascade" }),
+    pageId: integer("page_id")
+      .notNull()
+      .references(() => pages.id, { onDelete: "cascade" }),
+    verdict: text("verdict").$type<SourceVerdict>().notNull(),
+    // Brand page states something wrong about the claim (see pagesNeedingUpdate).
+    // Recomputed without an LLM call when the user's mark changes.
+    needsUpdate: integer("needs_update", { mode: "boolean" }).notNull().default(false),
+  },
+  (t) => [index("source_verdicts_group_idx").on(t.groupId), index("source_verdicts_page_idx").on(t.pageId)],
 );
 
 // Every extraction/judging LLM call, for cost per check.
@@ -200,3 +257,4 @@ export type Page = typeof pages.$inferSelect;
 export type SentenceRow = typeof sentences.$inferSelect;
 export type Claim = typeof claims.$inferSelect;
 export type ClaimGroup = typeof claimGroups.$inferSelect;
+export type Evidence = typeof evidence.$inferSelect;
