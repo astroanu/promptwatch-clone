@@ -1,0 +1,76 @@
+# Mini Promptwatch: project plan
+
+## Decisions
+
+| Area | Choice |
+|---|---|
+| App | Next.js 15 (App Router), TypeScript, Tailwind |
+| DB | SQLite (better-sqlite3) + Drizzle ORM, migrations applied on boot |
+| Answer providers | Anthropic (web search tool) and Perplexity (Sonar, returns citations) |
+| Extraction / judging | Anthropic via Vercel AI SDK `generateObject` + Zod |
+| Page fetching | `fetch` + cheerio, sitemap index aware |
+| Jobs | In-process async, `status` columns, UI polls |
+| Tests | Vitest for pure logic (mentions, verdict rules, quote verification) |
+| Demo brand | Fathom Analytics (usefathom.com): server-rendered pricing, sitemap available |
+
+Start command: `npm install && npm run dev`.
+
+## Workflow
+
+Each milestone ends with a review stop. Code is committed only after the user verifies it.
+
+## Milestones
+
+### M0 Skeleton
+- [ ] Next.js scaffold, Tailwind, ESLint
+- [ ] SQLite + Drizzle, auto-migrate on first DB access
+- [ ] `.env.example`, `.gitignore` for `.env` and `data/`
+- [ ] App shell layout, DB health check on home page
+- [ ] Vitest wired up
+
+### M1 Tracker (req 1-6)
+- [ ] Project CRUD: brand, website, aliases, competitors
+- [ ] Prompt CRUD
+- [ ] Provider adapters: Anthropic + web search, Perplexity Sonar; normalized `{answer, citations, usage}`
+- [ ] Run batch: every prompt x every provider, `Promise.allSettled`, concurrency cap, per-run status and error
+- [ ] Store prompt text snapshot, model, timestamp, answer, citations
+- [ ] Mention detection (brand + aliases, word boundary) and competitor mentions
+- [ ] Visibility per model; run history and answer detail views
+- [ ] Re-run on demand
+
+### M2 Evidence corpus (req 9, part)
+- [ ] Sitemap crawl (index aware), rank URLs by keyword, keep top 15-20
+- [ ] Fetch cited URLs from runs
+- [ ] HTML to text (strip nav, footer, script, style), sentence split with stable ids
+- [ ] Pages view with fetch status and text
+
+### M3 Claims (req 7-8)
+- [ ] Extract atomic claims per answer that mentions the brand (Zod schema, few-shot)
+- [ ] Verify each claim's source span is a substring of the answer
+- [ ] Group claims per category via LLM clustering: canonical text, topic key, polarity
+- [ ] Mention counts per group; claims table UI
+
+### M4 Fact check (req 9-13)
+- [ ] Retrieval: keyword/BM25 top sentences per claim across pages
+- [ ] Judge returns sentence ids + label (supports / contradicts / related), quotes filled from store
+- [ ] Verbatim check `pageText.includes(quote)`; drop failures
+- [ ] Per-source verdict and overall outcome computed in code
+- [ ] "Needs update" flag for brand pages
+- [ ] Accuracy score; claim detail view with quotes per source
+
+### M5 Cost and polish
+- [ ] Log every LLM call (tokens, cost) and show cost per check
+- [ ] UI polish, empty and error states
+
+### M6 Submission
+- [ ] Full run on Fathom, screenshots or recording
+- [ ] README: architecture, claims/evidence/verdicts, accuracy definition, cost, limits, next week
+
+### Bonus (if time)
+- [ ] User marks claim Accurate / Inaccurate, verdict read relative to mark
+- [ ] Opposite claim detection (from polarity + topic key)
+- [ ] Leans confirmed / leans conflicting
+- [ ] Scheduled runs and check history
+
+## Out of scope
+Auth, multi-user, Postgres, job queue, headless browser rendering, embeddings, streaming.
