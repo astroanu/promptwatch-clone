@@ -63,6 +63,80 @@ If a key is missing, the app still runs. Runs for that provider fail with a clea
 | `npm run lint` | ESLint |
 | `npm run db:generate` | Generate a migration after editing `src/db/schema.ts` |
 
+## Architecture
+
+One Next.js app. Pages are server components that read SQLite directly. Buttons call server actions, which start a background job in the same process and return at once. The page polls with `router.refresh()` until the job's status column says it is done.
+
+```mermaid
+flowchart LR
+  subgraph UI["Next.js UI: src/app"]
+    pages["Server pages<br/>project, batches, pages, claims"]
+    actions["Server actions<br/>actions.ts"]
+  end
+
+  subgraph Jobs["Background jobs: src/server"]
+    runner["runner.ts<br/>run prompts"]
+    corpus["corpus.ts<br/>build evidence corpus"]
+    claims["claims.ts<br/>extract + group claims"]
+    check["check.ts<br/>fact check"]
+    llm["llm.ts<br/>structured LLM calls"]
+  end
+
+  subgraph Lib["Pure logic: src/lib"]
+    providers["providers/<br/>Anthropic, Perplexity"]
+    libcorpus["corpus/<br/>sitemap, ranking, html to text, sentences"]
+    libclaims["claims/<br/>schemas, prompts, span check, grouping"]
+    libcheck["check/<br/>BM25, passages, judge, verdict rules"]
+    mentions["mentions + visibility"]
+  end
+
+  subgraph Ext["External"]
+    anth["Anthropic API<br/>answers + web search,<br/>extraction, grouping, judge"]
+    pplx["Perplexity Agent API<br/>answers + web search"]
+    web["Brand site + cited pages"]
+  end
+
+  db[("SQLite via Drizzle<br/>data/app.db")]
+
+  pages -- read --> db
+  actions --> runner & corpus & claims & check
+
+  runner --> providers --> anth & pplx
+  runner --> mentions
+  corpus --> libcorpus
+  corpus -- fetch --> web
+  claims --> libclaims
+  check --> libcheck
+  claims & check --> llm --> anth
+
+  runner & corpus & claims & check & llm -- write --> db
+```
+
+### Data flow
+
+Each step reads what the previous one stored, so any step can be re-run on its own.
+
+```mermaid
+flowchart TB
+  P["Prompts"] -->|"Run prompts:<br/>each prompt × each provider"| R["Runs<br/>answer, citations, brand mentioned, cost"]
+  R -->|"Build corpus:<br/>sitemap + cited URLs"| G["Pages → Sentences<br/>exact start/end offsets"]
+  R -->|"Extract claims:<br/>answers that mention the brand"| C["Claims → Claim groups<br/>canonical, topic, polarity, count"]
+  C --> F{"Fact check<br/>per group"}
+  G --> F
+  F -->|"BM25 retrieves sentences,<br/>LLM judge labels them by id"| E["Evidence<br/>verified verbatim quotes"]
+  E -->|"rules in code"| V["Source verdicts + Needs update"]
+  V -->|"rules in code"| O["Outcome per group<br/>→ Accuracy score"]
+  M["Your mark"] -.-> V
+```
+
+Design choices worth knowing:
+
+- **LLMs label, code decides.** The LLM extracts claims and labels evidence sentences. Verdicts, outcomes, "Needs update" flags and the accuracy score are plain functions in `src/lib/check/verdicts.ts` with unit tests.
+- **Quotes can't be invented.** The judge returns sentence ids. The quote shown is the stored sentence, checked against the page text at its offsets.
+- **Failures stay local.** Each provider has its own queue. A failed run, page or claim group stores its error and the rest continue.
+- **Restarts are visible.** Jobs run in-process, so a restart stops them. On restart, anything left running is marked "Interrupted" so it can be re-run.
+- **Every LLM call is logged** in `llm_calls` with tokens and cost, which is where the cost figures come from.
+
 ## How it works so far
 
 1. **Project and prompts.** A project has a brand, website, aliases and competitors. Prompts are buyer questions.
@@ -141,6 +215,24 @@ Each run stores the prompt text sent, model, timestamps, answer, cited URLs, tok
 - **robots.txt is only read for sitemap locations.** Crawl rules are not enforced; the crawler fetches at most about 45 pages per build.
 - **Changing inputs clears dependent results.** Rebuilding the corpus clears fact check results, because evidence points at the old pages. Re-extracting claims replaces the claim groups, which need a new check. If a job fails (e.g. the API is out of credits), the previous results stay in place.
 - **Runs live in the server process.** A restart mid-batch marks unfinished runs as interrupted.
+
+## With another week
+
+In priority order. First make the results trustworthy, then make the tool useful over time.
+
+1. **Measure the pipeline itself (1.5 days).** The accuracy score is only as good as extraction and the judge, and nothing measures them yet. Hand-label about 100 claim groups and their evidence. Measure extraction precision, judge agreement and verdict accuracy. Every later change, including a cheaper model, is then measured against this set.
+2. **Keep claim identity across re-runs (1 day).** Re-extracting rebuilds the groups from scratch, so marks and per-claim history are lost. Match new claims to existing groups instead, so marks carry over.
+3. **Better retrieval (1 day).** BM25 misses synonyms ("free trial" vs "try it free"). Add embeddings next to BM25 and rerank. Use the eval set from step 1 to confirm it helps.
+4. **Scheduled runs and trends (1 day).** Run on a schedule and keep every check. Chart visibility and accuracy over time. Alert when a new inaccurate claim appears or a page gets flagged.
+5. **A stronger corpus (1 day).** Render pages with Playwright, for JavaScript sites and some of the blocked review sites. Respect robots.txt for page fetches. Store page versions, so a verdict points at what the page said when it was checked.
+6. **Cost and robustness (0.5 day).** Cache the judge's system prompt between calls and use the Batch API for checks that don't need to finish quickly. Try a cheaper judge model if the eval shows quality holds. Resume paused Anthropic searches (`pause_turn`).
+
+Later:
+
+- More providers: ChatGPT, Gemini, Google AI Overviews.
+- Several samples per prompt, since answers vary from run to run.
+- A durable job queue and Postgres.
+- Login, so more than one person can use it.
 
 ## Reset data
 
